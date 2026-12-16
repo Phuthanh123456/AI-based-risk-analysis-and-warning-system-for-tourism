@@ -15,6 +15,7 @@ from pydantic import BaseModel, EmailStr
 
 from src.api.config import DATABASE_URL, JWT_SECRET, JWT_EXPIRE_MINUTES
 from src.api.db import get_conn, create_user, get_user_by_email, get_user_by_id
+from src.api.google_verification import get_verification_request
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -176,10 +177,9 @@ def google_login(payload: GoogleLogin):
     if not client_id:
         raise HTTPException(503, "Google sign-in is not configured")
     from google.oauth2.id_token import verify_oauth2_token
-    from google.auth.transport.requests import Request as GoogleRequest
     from google.auth.exceptions import TransportError, GoogleAuthError
     try:
-        claims = verify_oauth2_token(payload.credential, GoogleRequest(), client_id)
+        claims = verify_oauth2_token(payload.credential, get_verification_request(), client_id)
     except TransportError:
         raise HTTPException(503, "Google verification temporarily unavailable")
     except (ValueError, GoogleAuthError):

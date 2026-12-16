@@ -17,6 +17,10 @@ services:
         sync: false
       - key: DATABASE_URL
         sync: false
+      # REDIS_URL is optional. Add a private redis:// or rediss:// URL in the
+      # dashboard to enable shared cache; omission uses bounded RAM caches.
+      - key: CACHE_NAMESPACE
+        value: vietjourney:v2
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: JWT_EXPIRE_MINUTES

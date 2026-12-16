@@ -77,6 +77,7 @@ from src.api.notifications import notification_router
 from src.api.admin import admin_router, provision_admin
 from src.integrations.traffic.place_search import search_places_async, close_search_client
 from src.api.recent_news import fetch_recent_news
+from src.api.cache import TTLCache
 
 # ============================================================
 # Thread pool for parallel I/O in async endpoints
@@ -505,13 +506,16 @@ def gps_result(lat: float, lon: float, acc: float = 0.0):
 # TRIP CACHE  (in-memory, TTL-based)
 # ============================================================
 _TRIP_CACHE_TTL = 300  # 5 minutes
-_trip_cache: Dict[str, dict] = {}  # key -> {"ts": float, "response": dict}
+_trip_cache = TTLCache("trip", 200, _TRIP_CACHE_TTL, ttl_for=lambda entry:
+    30 if not entry["response"].get("weather") or entry["response"].get("weather", {}).get("error")
+    or entry["response"].get("traffic", {}).get("route_available") is False else _TRIP_CACHE_TTL)
+_route_cache = TTLCache("routes", 200, 300)
 
 
 def _trip_cache_key(destination: str, lat: float, lon: float, purpose: str = "standard") -> str:
-    """Round GPS to ~500m precision so nearby positions hit same cache."""
+    """Preserve selected coordinates; nearby origins must not share a route."""
     dest_norm = destination.strip().lower()
-    return f"{dest_norm}|{lat:.3f}|{lon:.3f}|{purpose}"
+    return f"{date.today().isoformat()}|{dest_norm}|{lat:.6f}|{lon:.6f}|{purpose}|news:{NEWS_RISK_MAX_AGE_DAYS}"
 
 
 def _trip_cache_get(key: str) -> Optional[dict]:
@@ -527,12 +531,6 @@ def _trip_cache_get(key: str) -> Optional[dict]:
 
 
 def _trip_cache_set(key: str, response: dict):
-    # Evict old entries to prevent memory leak (keep max 200)
-    if len(_trip_cache) > 200:
-        cutoff = time.time() - _TRIP_CACHE_TTL
-        expired = [k for k, v in _trip_cache.items() if v["ts"] < cutoff]
-        for k in expired:
-            _trip_cache.pop(k, None)
     _trip_cache[key] = {"ts": time.time(), "response": response}
 
 
@@ -604,11 +602,11 @@ async def trip_check(
         if destination_lat is not None:
             cache_destination += f"|selected:{destination_lat:.6f},{destination_lon:.6f}"
         cache_key = _trip_cache_key(cache_destination, lat_f, lon_f, trip_purpose)
-        cached = None if refresh else _trip_cache_get(cache_key)
+        cached = None if refresh else await asyncio.to_thread(_trip_cache_get, cache_key)
         if cached:
             if current_user:
                 try:
-                    save_trip_history(current_user["id"], destination, lat_f, lon_f, trip_purpose, cached)
+                    await asyncio.to_thread(save_trip_history, current_user["id"], destination, lat_f, lon_f, trip_purpose, cached)
                 except Exception as e:
                     print(f"[/trip] WARNING: failed to save cached trip history: {e}")
             return _safe_json_response({**cached, "_cached": True})
@@ -659,10 +657,10 @@ async def trip_check(
         # 3) Run traffic, weather, and risk scoring IN PARALLEL
         async def fetch_traffic():
             try:
-                return await loop.run_in_executor(
-                    _executor, check_route_traffic_google,
-                    "Vị trí hiện tại", dest_name, lat_f, lon_f, dest_lat, dest_lon,
-                )
+                route_key = f"{lat_f:.6f},{lon_f:.6f}|{dest_lat:.6f},{dest_lon:.6f}"
+                load = lambda: check_route_traffic_google("Vị trí hiện tại", dest_name, lat_f, lon_f, dest_lat, dest_lon)
+                return await loop.run_in_executor(_executor, lambda: _route_cache.get_or_load(
+                    route_key, load, cache_if=lambda result: result.get("route_available", True)))
             except Exception as exc:
                 print(f"[/trip] Traffic provider unavailable: {type(exc).__name__}")
                 return unavailable_route()
@@ -676,14 +674,14 @@ async def trip_check(
                 # Air quality and weather use different providers; fetch concurrently.
                 # Retrieve any failure even if the weather provider fails first.
                 air_future.add_done_callback(lambda done: None if done.cancelled() else done.exception())
-                cached_w = _weather_cache_get(w_cache_key)
+                cached_w = await asyncio.to_thread(_weather_cache_get, w_cache_key)
                 if cached_w:
                     om_data = cached_w
                 else:
                     om_data = await loop.run_in_executor(
                         _executor, _fetch_openmeteo_weather, float(dest_lat), float(dest_lon)
                     )
-                    _weather_cache_set(w_cache_key, om_data)
+                    await asyncio.to_thread(_weather_cache_set, w_cache_key, om_data)
 
                 province_label = prov or dest_name
                 geo_info = {
@@ -708,7 +706,7 @@ async def trip_check(
                 w_score = float(w_score)
 
                 normalized_w_score = normalize_weather_score(w_score)
-                air_quality = air_quality_metadata(float(dest_lat), float(dest_lon))
+                air_quality = await asyncio.to_thread(air_quality_metadata, float(dest_lat), float(dest_lon))
                 w_result = {
                     "risk_level": int(w_level),
                     "risk_score": round(normalized_w_score, 2),
@@ -920,7 +918,7 @@ async def trip_check(
         # --- Save to trip history if logged in (never let a DB hiccup break /trip) ---
         if current_user:
             try:
-                save_trip_history(current_user["id"], destination, lat_f, lon_f, trip_purpose, result)
+                await asyncio.to_thread(save_trip_history, current_user["id"], destination, lat_f, lon_f, trip_purpose, result)
             except Exception as e:
                 print(f"[/trip] WARNING: failed to save trip history: {e}")
 
@@ -929,7 +927,7 @@ async def trip_check(
                 and result.get("weather") and not result["weather"].get("error")
                 and result["weather"].get("risk_score") is not None
                 and recent_news.get("status") == "available"):
-            _trip_cache_set(cache_key, result)
+            await asyncio.to_thread(_trip_cache_set, cache_key, result)
 
         # Return via _safe_json_response to completely bypass FastAPI's jsonable_encoder
         return _safe_json_response(result)

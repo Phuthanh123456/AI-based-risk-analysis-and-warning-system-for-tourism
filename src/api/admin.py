@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from src.api.auth import admin_credentials, get_current_user, is_admin, verify_password
 from src.api.config import DATABASE_URL
 from src.api.db import get_conn
+from src.api.cache import cache_metrics
 
 admin_router = APIRouter(prefix="/api/admin", tags=["admin"])
 
@@ -31,6 +32,12 @@ def require_admin(user: dict = Depends(get_current_user)):
     if not is_admin(user):
         raise HTTPException(status_code=403, detail="Administrator access required")
     return user
+
+
+@admin_router.get("/cache")
+def cache_overview(response: Response, _admin: dict = Depends(require_admin)):
+    response.headers["Cache-Control"] = "no-store"
+    return cache_metrics()
 
 
 @admin_router.get("/overview")

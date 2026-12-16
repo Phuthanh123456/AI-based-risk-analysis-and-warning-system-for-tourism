@@ -3,7 +3,7 @@ import {houseFinish} from "./surfaceDetail";
 import {elevation, riverX, riverWidth, sites, randomStream} from "./terrain";
 
 const vec=(x,y,z)=>new T.Vector3(x,y,z);
-export function settlements(scene, groundHeight=elevation) {
+export function settlements(scene, groundHeight=elevation, quality={houses:260,grid:216}) {
   const rand=randomStream(2026), ob=new T.Object3D(), tint=new T.Color();
   const groups=new Map(), occupiedCells=new Set();
   const cell=(x,z)=>Math.floor(x)+","+Math.floor(z);
@@ -19,7 +19,7 @@ export function settlements(scene, groundHeight=elevation) {
   const shoulder=new T.MeshStandardMaterial({color:0xaf9d7d,side:T.DoubleSide});
   function road(points,width,bridge=false) {
     const spline=new T.CatmullRomCurve3(points.map(([x,z])=>vec(x,0,z)));
-    const samples=spline.getSpacedPoints(Math.ceil(spline.getLength()*5));
+    const samples=spline.getSpacedPoints(Math.ceil(spline.getLength()*(quality.grid<100?2:5)));
     const crossing=riverX(12);
     function level(x,z) {
       const ground=groundHeight(x,z);
@@ -56,14 +56,14 @@ export function settlements(scene, groundHeight=elevation) {
   road([[13,-19],[11,-23],[13,-26],[17,-24]],.55);
   const highlights=sites.map(site=>{
     const road=roadPaths.reduce((best,c)=>{const d=Math.min(...c.getSpacedPoints(70).map(p=>Math.hypot(p.x-site.x,p.z-site.z)));return d<best.d?{d,c}:best;},{d:Infinity}).c;
-    const g=new T.TubeGeometry(road,190,.065,4,false),m=new T.Mesh(g,new T.MeshBasicMaterial({color:0xffc96a}));
+    const g=new T.TubeGeometry(road,quality.grid<100?70:190,.065,4,false),m=new T.Mesh(g,new T.MeshBasicMaterial({color:0xffc96a}));
     m.position.y=.16;m.visible=false;scene.add(m);return m;
   });
   const windows=new T.MeshStandardMaterial({roughness:.31,color:0x8ca098,emissive:0xffaf59,emissiveIntensity:0});
   const wallColors=[0xd3c4a1,0xb38d65,0xdba86b,0xd7d1bb,0x887563];
   const roofColors=[0x874a39,0x704438,0x546a68,0xa95f42,0x665749];
   for(const [s,site] of sites.entries()){
-    for(let j=0;j<260;j++){
+    for(let j=0;j<quality.houses;j++){
       const x=site.x+(rand()-.5)*13,z=site.z+(rand()-.5)*11,y=groundHeight(x,z);
       if(y<1.6||occupiedCells.has(cell(x,z))||Math.abs(groundHeight(x+1,z)-y)>1.25)continue;
       const a=.85+rand()*.55,b=.8+rand()*.38,h=.55+(s===1&&rand()<.4?.87:.2)*rand(),angle=rand()*.8-.4;

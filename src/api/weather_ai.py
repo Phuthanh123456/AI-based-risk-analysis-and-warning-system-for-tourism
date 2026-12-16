@@ -9,6 +9,7 @@ import unicodedata
 import re
 from src.integrations.weather.main import HybridSafetyPredictor, WeatherPreprocessor, map_risk_level_v17, normalize_weather_score, derive_weather_features
 from src.api.config import OPENWEATHERMAP_API_KEY
+from src.api.cache import TTLCache
 import requests
 
 weather_router = APIRouter()
@@ -16,13 +17,13 @@ weather_model_system = None
 
 # ===================== CACHES =====================
 _WEATHER_CACHE_TTL = 600  # 10 minutes — weather doesn't change that fast
-_weather_cache: Dict[str, dict] = {}  # key -> {"ts": float, "response": dict}
+_weather_cache = TTLCache("weather", 100, _WEATHER_CACHE_TTL)
 
 _GEOCODE_CACHE_TTL = 86400  # 24 hours — city coords don't change
-_geocode_cache: Dict[str, dict] = {}  # key -> {"ts": float, "result": dict}
+_geocode_cache = TTLCache("weather-geocode", 500, _GEOCODE_CACHE_TTL)
 
 _FORECAST_CACHE_TTL = 1800  # 30 minutes — forecast data changes slowly
-_forecast_cache: Dict[str, dict] = {}  # key -> {"ts": float, "response": dict}
+_forecast_cache = TTLCache("forecast", 50, _FORECAST_CACHE_TTL)
 
 
 def _weather_cache_key(city: str) -> str:
@@ -40,11 +41,6 @@ def _weather_cache_get(key: str) -> Optional[dict]:
 
 
 def _weather_cache_set(key: str, response: dict):
-    if len(_weather_cache) > 100:
-        cutoff = time.time() - _WEATHER_CACHE_TTL
-        expired = [k for k, v in _weather_cache.items() if v["ts"] < cutoff]
-        for k in expired:
-            _weather_cache.pop(k, None)
     _weather_cache[key] = {"ts": time.time(), "response": response}
 
 
@@ -61,11 +57,6 @@ def _geocode_cache_get(city: str) -> Optional[dict]:
 
 def _geocode_cache_set(city: str, result: dict):
     key = city.strip().lower()
-    if len(_geocode_cache) > 500:
-        cutoff = time.time() - _GEOCODE_CACHE_TTL
-        expired = [k for k, v in _geocode_cache.items() if v["ts"] < cutoff]
-        for k in expired:
-            _geocode_cache.pop(k, None)
     _geocode_cache[key] = {"ts": time.time(), "result": result}
 
 
@@ -84,17 +75,15 @@ def _forecast_cache_get(key: str) -> Optional[dict]:
 
 
 def _forecast_cache_set(key: str, response: dict):
-    if len(_forecast_cache) > 50:
-        cutoff = time.time() - _FORECAST_CACHE_TTL
-        expired = [k for k, v in _forecast_cache.items() if v["ts"] < cutoff]
-        for k in expired:
-            _forecast_cache.pop(k, None)
     _forecast_cache[key] = {"ts": time.time(), "response": response}
 
 
 # ===================== AIR QUALITY (OpenWeatherMap) =====================
 _AIR_QUALITY_CACHE_TTL = 1800  # 30 minutes
-_air_quality_cache: Dict[str, dict] = {}  # key -> {"ts": float, "pm25": float}
+_air_quality_cache = TTLCache("air-quality", 500, _AIR_QUALITY_CACHE_TTL,
+                             ttl_for=lambda entry: _AIR_QUALITY_CACHE_TTL if entry.get("status") == "available" else 30)
+_provider_weather_cache = TTLCache("raw-weather", 100, _WEATHER_CACHE_TTL)
+_provider_forecast_cache = TTLCache("raw-forecast", 50, _FORECAST_CACHE_TTL)
 _PM25_FALLBACK = 10.0  # model-only imputation, never presented as observed data
 
 
@@ -162,11 +151,6 @@ def _fetch_air_quality(lat: Optional[float], lon: Optional[float]) -> float:
     if not 0 <= pm25 < 10000:
         return _PM25_FALLBACK
 
-    if len(_air_quality_cache) > 500:
-        cutoff = time.time() - _AIR_QUALITY_CACHE_TTL
-        expired = [k for k, v in _air_quality_cache.items() if v["ts"] < cutoff]
-        for k in expired:
-            _air_quality_cache.pop(k, None)
     _air_quality_cache[key] = {"ts": time.time(), "pm25": pm25, "status": "available", "source": source, "observed_at": observed_at, "forecast_daily": forecast_daily}
     return pm25
 
@@ -671,6 +655,11 @@ def _get_with_retry(url: str, params: dict, timeout: int, attempts: int = 3):
 
 
 def _fetch_openmeteo_weather(lat: float, lon: float) -> dict:
+    return _provider_weather_cache.get_or_load(
+        f"{lat:.5f}|{lon:.5f}", lambda: _request_openmeteo_weather(lat, lon))
+
+
+def _request_openmeteo_weather(lat: float, lon: float) -> dict:
     """
     Fetch current + hourly weather from Open-Meteo Forecast API.
     Returns raw JSON response (includes utc_offset_seconds for timezone-aware hour).
@@ -694,6 +683,11 @@ def _fetch_openmeteo_weather(lat: float, lon: float) -> dict:
 
 
 def _fetch_openmeteo_forecast(lat: float, lon: float, days: int = 7) -> dict:
+    return _provider_forecast_cache.get_or_load(
+        f"{lat:.5f}|{lon:.5f}|{days}", lambda: _request_openmeteo_forecast(lat, lon, days))
+
+
+def _request_openmeteo_forecast(lat: float, lon: float, days: int = 7) -> dict:
     """
     Fetch daily forecast from Open-Meteo for multi-day AI prediction.
     Returns raw JSON with daily arrays (includes utc_offset_seconds).
