@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App.jsx";
+import BackendStatus from "./components/BackendStatus.jsx";
 import { BrowserRouter } from "react-router-dom";
 import "./tourism/Fonts.css";
 import "./index.css";
@@ -18,6 +19,6 @@ syncDocumentLanguage();
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <BrowserRouter><App /></BrowserRouter>
+    <BrowserRouter><App /><BackendStatus /></BrowserRouter>
   </React.StrictMode>
 );

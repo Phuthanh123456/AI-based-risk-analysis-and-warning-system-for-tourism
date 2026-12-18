@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/tripAssessment.test.mjs tests/locationSearchClient.test.mjs tests/i18n.test.mjs",
+    "test": "node --test tests/tripAssessment.test.mjs tests/locationSearchClient.test.mjs tests/i18n.test.mjs tests/googleLogin.test.mjs tests/backendAvailability.test.mjs tests/performance.test.mjs",
     "dev": "vite",
     "lint": "eslint .",
     "build": "vite build",

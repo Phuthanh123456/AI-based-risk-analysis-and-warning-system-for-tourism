@@ -8,6 +8,7 @@ import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
 import { API_BASE } from "../api";
 import { normalize } from "../tourism/catalog/provinces";
 import { createLocationSearchClient } from "./locationSearchClient";
+import { backendGate } from "../backendAvailability";
 
 const suggestions = createLocationSearchClient({ baseUrl: API_BASE });
 
@@ -36,6 +37,7 @@ export default function LocationSearch({ label, text, selected, onTextChange, on
     const debounce = setTimeout(async () => {
       setSearch((previous) => ({ ...previous, query, status: "loading" }));
       try {
+        if (!suggestions.peek(query, lat, lon)) await backendGate.wait(controller.signal);
         const result = await suggestions.search(query, lat, lon, controller.signal);
         if (active && !controller.signal.aborted) setSearch({ query, items: result.items || [], status: result.status, attribution: result.attribution });
       } catch {

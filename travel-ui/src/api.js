@@ -1,7 +1,8 @@
 // Keep relative URLs in local development so Vite's proxy is used. In a
 // production build, point this at the deployed FastAPI service. This keeps the
 // frontend independent from short-lived Railway/Render domains.
-export const API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
+import { backendGate } from "./backendAvailability.js";
+export const API_BASE = (import.meta.env?.VITE_API_BASE_URL || "").replace(/\/+$/, "");
 
 function _url(path) {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
@@ -31,22 +32,46 @@ function _networkError(networkErr) {
   );
 }
 
-async function request(path, options) {
+async function request(path, options, { timeoutMs = 45000, timeoutMessage, signal } = {}) {
+  // Wake the backend using a shared read-only probe before sending a mutation.
+  // Endpoint deadlines start once the backend is ready. POSTs are never retried.
+  if (path !== "/health") await backendGate.wait(signal);
+  if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 45000);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
+  const abort = () => controller.abort();
+  signal?.addEventListener("abort", abort, { once: true });
+  if (signal?.aborted) abort();
   let response;
   try {
     response = await fetch(_url(path), { ...options, signal: controller.signal });
     return await _handleResponse(response);
   } catch (error) {
-    if (controller.signal.aborted) {
-      throw new Error("Tra cứu mất quá nhiều thời gian. Vui lòng thử lại sau ít phút.");
+    if (timedOut) {
+      throw new Error(timeoutMessage || "Tra cứu mất quá nhiều thời gian. Vui lòng thử lại sau ít phút.");
     }
-    if (!response) throw _networkError(error);
+    if (controller.signal.aborted) throw error;
+    if (!response) { backendGate.invalidate(); throw _networkError(error); }
     throw error;
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
   }
+}
+
+export function apiGoogleLogin(credential, signal) {
+  // Readiness has its own cold-start budget. Bound verification once ready,
+  // and never retry a POST that also records a successful login event.
+  return request("/api/auth/google", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ credential }),
+  }, {
+    signal,
+    timeoutMs: 20000,
+    timeoutMessage: "Đăng nhập Google mất quá nhiều thời gian. Vui lòng thử lại.",
+  });
 }
 
 export async function apiGet(path, token) {

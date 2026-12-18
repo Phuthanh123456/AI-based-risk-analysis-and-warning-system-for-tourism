@@ -38,10 +38,10 @@ export function elevation(x,z) {
 }
 export {sites} from "./locations";
 export const presets={
-  low:{grid:96,trees:1500,grass:1400,clouds:14,shadow:0,dpr:1},
-  medium:{grid:148,trees:3600,grass:4300,clouds:25,shadow:1024,dpr:1.15},
-  high:{grid:216,trees:6800,grass:9000,clouds:42,shadow:2048,dpr:1.4},
-  ultra:{grid:278,trees:10400,grass:16000,clouds:62,shadow:2048,dpr:1.65}
+  low:{grid:72,trees:800,grass:700,clouds:8,shadow:0,dpr:1,houses:70,fps:30},
+  medium:{grid:128,trees:2400,grass:3000,clouds:20,shadow:1024,dpr:1.15,houses:140,fps:45},
+  high:{grid:216,trees:6800,grass:9000,clouds:42,shadow:2048,dpr:1.4,houses:260,fps:60},
+  ultra:{grid:278,trees:10400,grass:16000,clouds:62,shadow:2048,dpr:1.65,houses:300,fps:60}
 };
 function grainTexture() {
   const n=256, data=new Uint8Array(n*n*4);

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from src.api.cache import TTLCache
+
 import os
 import math
 import re
@@ -92,7 +94,7 @@ _RE_NUMERIC = re.compile(r"([\d.,]+)")
 
 # ===================== SERPAPI GEOCODE CACHE =====================
 _SERPAPI_GEO_CACHE_TTL = 86400  # 24 hours
-_serpapi_geo_cache: Dict[str, dict] = {}  # key -> {"ts": float, "result": (lat,lon,name)}
+_serpapi_geo_cache = TTLCache("route-geocode", 500, _SERPAPI_GEO_CACHE_TTL)
 
 
 def _serpapi_geo_cache_get(query: str) -> Optional[Tuple[Optional[float], Optional[float], Optional[str]]]:
@@ -103,16 +105,11 @@ def _serpapi_geo_cache_get(query: str) -> Optional[Tuple[Optional[float], Option
     if time.time() - entry["ts"] > _SERPAPI_GEO_CACHE_TTL:
         _serpapi_geo_cache.pop(key, None)
         return None
-    return entry["result"]
+    return tuple(entry["result"])
 
 
 def _serpapi_geo_cache_set(query: str, result: Tuple[Optional[float], Optional[float], Optional[str]]):
     key = query.strip().lower()
-    if len(_serpapi_geo_cache) > 500:
-        cutoff = time.time() - _SERPAPI_GEO_CACHE_TTL
-        expired = [k for k, v in _serpapi_geo_cache.items() if v["ts"] < cutoff]
-        for k in expired:
-            _serpapi_geo_cache.pop(k, None)
     _serpapi_geo_cache[key] = {"ts": time.time(), "result": result}
 
 

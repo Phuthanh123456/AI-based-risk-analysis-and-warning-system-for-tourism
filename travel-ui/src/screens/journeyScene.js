@@ -9,7 +9,7 @@ import {atmosphere} from "../three/world/atmosphere";
 import {vietnamAtlas} from "./vietnamAtlas";
 
 export function mountLandscape(host, progress, choices, quality, onMode, onFailure, onFocus){
-  const renderer=new T.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
+  const renderer=new T.WebGLRenderer({antialias:innerWidth>=900,powerPreference:innerWidth<900?"low-power":"default"});
   const canvas=renderer.domElement,gl=renderer.getContext(),info=gl.getExtension("WEBGL_debug_renderer_info");
   const software=info&&/swiftshader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
   const automatic=software||innerWidth<720||navigator.hardwareConcurrency<=4?"low":innerWidth<1350?"medium":"high";
@@ -21,7 +21,7 @@ export function mountLandscape(host, progress, choices, quality, onMode, onFailu
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(47,1,.18,320);
   const orbit=new OrbitControls(camera,canvas);orbit.enableDamping=true;orbit.dampingFactor=.10;orbit.minDistance=3.6;orbit.maxDistance=90;
   orbit.minPolarAngle=.16;orbit.maxPolarAngle=Math.PI*.467;orbit.enabled=false;
-  const {mat:ground,surface}=terrain(scene,q),town=settlements(scene,surface),forest=vegetation(scene,q,town.occupied),air=atmosphere(scene,q);
+  const {mat:ground,surface}=terrain(scene,q),town=settlements(scene,surface,q),forest=vegetation(scene,q,town.occupied),air=atmosphere(scene,q);
   surfaceDetail(scene,q,town.occupied);
   const atlas=vietnamAtlas();atlas.position.set(0,14,-16);scene.add(atlas);
   const bead=new T.Mesh(new T.SphereGeometry(.23,12,8),new T.MeshBasicMaterial());scene.add(bead);
@@ -55,6 +55,7 @@ export function mountLandscape(host, progress, choices, quality, onMode, onFailu
   function interrupt(){if(mode==="tour"||flight)setMode("explore");}
   orbit.addEventListener("start",interrupt);
   function draw(now){
+    if(last&&now-last<1000/q.fps-1){frame=requestAnimationFrame(draw);return;}
     const raw=last?(now-last)/1000:1/60,dt=Math.min(.26,raw);last=now;time+=dt;frames++;
     if(quality==="auto"&&frames>12&&raw>.065)slow++;else slow=Math.max(0,slow-1);
     if(slow>28&&dpr>.66){dpr=Math.max(.66,dpr*.86);renderer.setPixelRatio(dpr);resize();slow=0;}

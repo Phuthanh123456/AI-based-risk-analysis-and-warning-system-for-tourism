@@ -1,4 +1,5 @@
 import AccountCircleOutlined from "@mui/icons-material/AccountCircleOutlined";
+import { responsiveImage } from "./responsiveImage";
 import { useTranslate } from "../i18n/index.js";import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { motion as Motion, useReducedMotion } from "framer-motion";
@@ -82,8 +83,8 @@ export function Reveal({ children, className = "", delay = 0 }) {const translate
   return <Motion.div className={className} initial={reduced ? false : { opacity: 0, y: 22 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.12 }} transition={{ duration: 0.55, delay, ease: [0.22, 1, 0.36, 1] }}>{translate(children)}</Motion.div>;
 }
 
-export function TravelImage({ src, alt = "", className = "", eager = false }) {const translate = useTranslate();
-  return <img className={className} src={src} alt={translate(alt)} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} decoding="async" onError={(event) => {event.currentTarget.onerror = null;event.currentTarget.src = "/images/landing/vietnam-skyline.webp";}} />;
+export function TravelImage({ src, alt = "", className = "", eager = false, sizes }) {const translate = useTranslate();
+  return <img className={className} {...responsiveImage(src, sizes)} alt={translate(alt)} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : undefined} decoding="async" onError={(event) => {event.currentTarget.onerror = null;event.currentTarget.removeAttribute("srcset");event.currentTarget.src = "/images/landing/vietnam-skyline.webp";}} />;
 }
 
 export function SectionHeading({ number, eyebrow, title, description, children }) {const translate = useTranslate();

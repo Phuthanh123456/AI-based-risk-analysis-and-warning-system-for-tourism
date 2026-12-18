@@ -172,7 +172,7 @@ scripts/                  Launcher, audit danh mục, đánh giá artifact
 .github/workflows/ci.yml  Kiểm thử tự động
 ```
 
-Tài liệu: [I18N.md](I18N.md), [LOCATION_SEARCH.md](LOCATION_SEARCH.md), [PERFORMANCE.md](PERFORMANCE.md).
+Tài liệu: [I18N.md](I18N.md), [LOCATION_SEARCH.md](LOCATION_SEARCH.md), [PERFORMANCE.md](PERFORMANCE.md), [tối ưu free tier và Google sign-in](docs/FREE_TIER_PERFORMANCE.md).
 
 ### Google sign-in
 

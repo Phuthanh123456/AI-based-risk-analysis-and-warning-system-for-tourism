@@ -15,8 +15,10 @@ from urllib.parse import urlparse
 
 import requests
 from src.api.news_assessment import headline_attention, summarize_attention
+from src.api.cache import TTLCache
 
-_cache = {}
+_cache = TTLCache("news", 100, 600, ttl_for=lambda entry: 600 if entry["response"]["status"] == "available" else 30)
+_requests = TTLCache("news-requests", 100, 600, ttl_for=lambda entry: 600 if entry["response"]["status"] == "available" else 30)
 _lock = threading.Lock()
 _ALIASES = {
     "Lâm Đồng": ["Đà Lạt"], "Khánh Hòa": ["Nha Trang"], "Quảng Nam": ["Hội An"],
@@ -88,12 +90,17 @@ def _parse_feed(content, place, now):
 
 
 def fetch_recent_news(place):
+    return _requests.get_or_load(place, lambda: _fetch_recent_news(place),
+                                 cache_if=lambda result: result.get("status") == "available")
+
+
+def _fetch_recent_news(place):
     if not place:
         return {"status": "no_location", "events": [], "count": 0}
     with _lock:
         cached = _cache.get(place)
-        if cached and time.monotonic() - cached[0] < (600 if cached[1]["status"] == "available" else 30):
-            return cached[1]
+        if cached and time.time() - cached["ts"] < (600 if cached["response"]["status"] == "available" else 30):
+            return cached["response"]
     now = datetime.now(timezone.utc)
     # Keep RSS queries short: long alias/keyword OR expressions were returning
     # old stories despite when:7d. Enforce date/place/topic again on the server.
@@ -117,5 +124,5 @@ def fetch_recent_news(place):
     with _lock:
         if len(_cache) >= 100:
             _cache.pop(next(iter(_cache)))
-        _cache[place] = (time.monotonic(), result)
+        _cache[place] = {"ts": time.time(), "response": result}
     return result

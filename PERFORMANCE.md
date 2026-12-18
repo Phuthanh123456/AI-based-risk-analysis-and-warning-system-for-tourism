@@ -79,13 +79,16 @@ trỏ tới dịch vụ Photon riêng. `PLACE_SEARCH_BUDGET_SECONDS` điều ch�
 backend; nếu tăng quá deadline frontend thì phải điều chỉnh client tương ứng.
 Key không được đưa vào biến `VITE_*` hoặc mã phía trình duyệt.
 
-Cache, giới hạn đồng thời và khoảng nghỉ hiện nằm trong bộ nhớ từng process,
-không phải Redis dùng chung. Khi chạy nhiều worker/replica cần quota tổng ở
-gateway hoặc dịch vụ cache/rate limit dùng chung, cùng kế hoạch phù hợp của nhà
-cung cấp. Cần đo lại tải theo lượng người dùng dự kiến trên hosting thực tế.
+Cache thời tiết, tuyến đường, geocoding, tin tức và chuyến đi hiện có TTL/LRU,
+giới hạn số mục và dung lượng payload; có thể dùng chung qua `REDIS_URL`.
+Các lời gọi provider trùng nhau được gộp trong từng process. Giới hạn nhịp gọi
+tìm địa điểm và khoảng nghỉ vẫn theo process; nhiều replica cần quota tổng ở
+gateway hoặc dịch vụ rate limit dùng chung. Chi tiết cấu hình, ảnh responsive,
+3D và chờ khởi động: [FREE_TIER_PERFORMANCE.md](docs/FREE_TIER_PERFORMANCE.md).
+Các số đo lịch sử ở trên không phải benchmark của thay đổi mới này.
 Các số đo ở trên không xác nhận tải production, uptime hoặc SLA.
 
 Hosting miễn phí có thể ngủ và gây cold start; tối ưu này không loại bỏ thời gian
 đánh thức server. Khuyến nghị instance luôn hoạt động cho buổi demo. Với cấu hình
-Render hiện tại, SQLite trên filesystem tạm cũng chưa đảm bảo dữ liệu tài khoản
-tồn tại qua redeploy; cần storage bền vững trước khi dùng chính thức.
+production dùng Neon qua `DATABASE_URL` để lưu tài khoản và lịch sử bền vững;
+SQLite chỉ dành cho local/test. Redis là cache tùy chọn, không thay thế Neon.

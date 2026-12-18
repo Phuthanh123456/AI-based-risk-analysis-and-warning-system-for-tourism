@@ -4,6 +4,9 @@ import {Link} from "react-router-dom";
 import {useLanguage,useTranslate} from "../i18n";
 import {sites} from "../three/world/locations";
 import {buildTripAssessment} from "../portal/tripAssessment";
+import {TravelImage} from "../tourism/SiteChrome";
+import {responsiveImage} from "../tourism/responsiveImage";
+import {shouldAutoloadScene,scheduleScene} from "./scenePolicy";
 import "./WorldExplorer.css";
 
 const conditions=[["clear","Trời quang","Clear"],["sunrise","Bình minh","Sunrise"],["goldenHour","Nắng chiều","Golden hour"],["sunset","Hoàng hôn","Sunset"],["blueHour","Chạng vạng","Blue hour"],["night","Ban đêm","Night"],["cloud","Nhiều mây","Cloudy"],["wind","Gió mạnh","Wind"],["fog","Sương mù","Fog"],["rain","Mưa","Rain"],["heavyRain","Mưa lớn","Heavy rain"],["storm","Giông","Storm"]];
@@ -25,13 +28,20 @@ export default function WorldExplorer({postcardHost,story,progress,weather,reduc
   const [picked,setPicked]=useState(-1),[preset,setPreset]=useState("sunrise"),[expanded,setExpanded]=useState(false);
   const pendingStop=useRef(-1);
   const [focusedStop,setFocusedStop]=useState(-1);
+  const [sceneRequested,setSceneRequested]=useState(false),[opened,setOpened]=useState(false);
   const risk=useMemo(()=>matchTrip(travel),[travel]);
   const choices=useRef({chapter:weather,manual:preset,risk});
   useEffect(()=>{choices.current={chapter:weather,manual:preset,risk};},[weather,preset,risk]);
   const staticMode=quality==="photo"||(reduced&&quality==="auto");
+  const canAutoload=shouldAutoloadScene({width:innerWidth,cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,
+    saveData:navigator.connection?.saveData,reduced});
+  useEffect(()=>{
+    if(!canAutoload)return;
+    return scheduleScene(()=>setSceneRequested(true));
+  },[canAutoload]);
   useEffect(()=>{
     const host=story.current.querySelector(".journey-landscape");
-    if(staticMode)return;
+    if(staticMode||!sceneRequested)return;
     let disposed=false,control=null;
     import("./journeyScene").then(({mountLandscape})=>{
       if(disposed)return;
@@ -44,14 +54,18 @@ export default function WorldExplorer({postcardHost,story,progress,weather,reduc
       setStatus("ready");
     }).catch(error=>{if(!disposed){console.warn("Scenic view unavailable",error);setStatus("failed");}});
     return ()=>{disposed=true;engine.current=null;control?.dispose();};
-  },[quality,staticMode,progress,story]);
+  },[quality,staticMode,sceneRequested,progress,story]);
   useEffect(()=>{const handle=()=>setExpanded(!!document.fullscreenElement);document.addEventListener("fullscreenchange",handle);
     return ()=>document.removeEventListener("fullscreenchange",handle);},[]);
-  const ready=!staticMode&&status==="ready";
+  const ready=sceneRequested&&!staticMode&&status==="ready";
   function open(index=-1){
+    if(!sceneRequested)setStatus("loading");
+    setOpened(true);setSceneRequested(true);
     dialog.current.showModal();isOpen.current=true;pendingStop.current=index;setPicked(index);if(ready){engine.current?.attach(viewport.current,pins.current);if(index>=0)engine.current?.focus(index);}
   }
   function close(){
+    setOpened(false);
+    if(!canAutoload){setSceneRequested(false);setStatus("loading");}
     if(document.fullscreenElement===stage.current)document.exitFullscreen().catch(()=>{});
     isOpen.current=false;engine.current?.attach(null);setExpanded(false);setPicked(-1);
   }
@@ -81,19 +95,19 @@ export default function WorldExplorer({postcardHost,story,progress,weather,reduc
   const placeImage=s=>"/images/explore/"+s.id+".webp";
   return <><button type="button" className="world-open" onClick={()=>open()} aria-haspopup="dialog"><span aria-hidden="true">⤾</span> {say("Khám phá 360°","Explore in 360°")}</button>
     {postcardHost&&createPortal(sites.map((s,i)=><button key={s.id} className="world-postcard" aria-haspopup="dialog" onClick={()=>open(i)}>
-      <img src={placeImage(s)} alt=""/><span>{placeName(s)} <b aria-hidden="true">↗</b></span></button>),postcardHost)}
+      <TravelImage src={placeImage(s)} sizes="160px" alt=""/><span>{placeName(s)} <b aria-hidden="true">↗</b></span></button>),postcardHost)}
     {createPortal(<dialog className="world-dialog" ref={dialog} onClose={close} aria-labelledby="world-title" data-expanded={expanded}>
       <div className="world-stage" ref={stage}>
-        <div className="world-viewport" ref={viewport} role="group" tabIndex={ready?0:-1} aria-label={say("Sa bàn. Dùng phím mũi tên để xoay hoặc giữ Shift để di chuyển.","Landscape. Use arrow keys to orbit or hold Shift to pan.")} onKeyDown={keyCamera} style={{backgroundImage:"url("+(picked>=0?placeImage(sites[picked]):"/images/landing/halong-karsts.webp")+")"}}>
+        <div className="world-viewport" ref={viewport} role="group" tabIndex={ready?0:-1} aria-label={say("Sa bàn. Dùng phím mũi tên để xoay hoặc giữ Shift để di chuyển.","Landscape. Use arrow keys to orbit or hold Shift to pan.")} onKeyDown={keyCamera} style={{backgroundImage:opened?`url(${responsiveImage(picked>=0?placeImage(sites[picked]):"/images/landing/halong-karsts.webp").src})`:undefined}}>
           {sites.map((s,i)=><button key={s.id} ref={e=>{pins.current[i]=e;}} className="world-pin" data-available={ready} aria-label={placeName(s)} onClick={()=>choose(i)}>
-            <img src={placeImage(s)} alt="" /><strong>{placeName(s)}</strong>{risk?.index===i&&<i>{t(risk.title)}</i>}
+            {opened&&<TravelImage src={placeImage(s)} sizes="48px" alt="" />}<strong>{placeName(s)}</strong>{risk?.index===i&&<i>{t(risk.title)}</i>}
           </button>)}
         </div>
         <header className="world-head"><div><h2 id="world-title">{sceneTitle}</h2>
           <small>{say("Sa bàn du lịch · Thời tiết minh họa","Travel diorama · Simulated weather")}{ready&&" · "+say(conditionVi,conditionEn)}</small></div>
           <button className="world-exit" onClick={()=>dialog.current.close()}>{say("Về trang chủ","Back to home")} ×</button></header>
         <aside className="world-panel"><h3>{say("Điểm dừng","Destinations")}</h3><div className="world-stops">{sites.map((s,i)=>
-          <button key={s.id} aria-pressed={picked===i} onClick={()=>choose(i)}><img src={placeImage(s)} alt="" />{placeName(s)}</button>)}</div>
+          <button key={s.id} aria-pressed={picked===i} onClick={()=>choose(i)}>{opened&&<TravelImage src={placeImage(s)} sizes="48px" alt="" />}{placeName(s)}</button>)}</div>
           {ready&&<div className="world-scenic-stops">{[["bridge","Cầu qua sông","River bridge"],["forest","Rừng núi","Forest ridge"]].map(([key,vi,eng])=>
             <button key={key} aria-pressed={mode===key} onClick={()=>{setPicked(-1);engine.current?.setMode(key);}}>{say(vi,eng)}</button>)}</div>}
           {picked>=0&&sites[picked].path&&<Link to={sites[picked].path}>{say("Xem cẩm nang","Destination guide")} ↗</Link>}

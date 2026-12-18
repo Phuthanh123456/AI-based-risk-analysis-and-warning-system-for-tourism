@@ -8,6 +8,9 @@ import pytest
 _tmp_db_fd, _tmp_db_path = tempfile.mkstemp(suffix=".sqlite")
 os.close(_tmp_db_fd)
 os.environ["DB_PATH_OVERRIDE"] = _tmp_db_path
+# Tests must never use a developer's live Redis or PostgreSQL instance.
+os.environ["DATABASE_URL"] = ""
+os.environ["REDIS_URL"] = ""
 
 from fastapi.testclient import TestClient
 
@@ -22,6 +25,9 @@ def client():
 
 @pytest.fixture(autouse=True)
 def isolate_recent_news_network(monkeypatch):
+    from src.api.cache import _registry
+    for cache in _registry:
+        cache.clear()
     # Unit tests must not depend on changing live headlines or network latency.
     monkeypatch.setattr("src.api.app.fetch_recent_news", lambda place: {
         "place": place, "status": "unavailable", "events": [], "count": 0,
