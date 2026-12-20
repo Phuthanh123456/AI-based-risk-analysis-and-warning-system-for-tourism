@@ -1,2 +1,22 @@
-src/integrations/weather/weather_risk_v4_master.pkl filter=lfs diff=lfs merge=lfs -text
-src/integrations/weather/FINAL_DATASET_WITH_RISK-2.csv filter=lfs diff=lfs merge=lfs -text
+* text=auto
+
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.sh text eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.onnx binary
+*.pt binary
+*.pkl binary
+*.joblib binary
