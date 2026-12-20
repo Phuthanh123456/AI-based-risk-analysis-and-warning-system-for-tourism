@@ -4,7 +4,7 @@
 
 Giảng viên: **Nguyễn Thanh Bình**. Thành viên: **Thái Nguyễn Thanh Phú**.
 
-[![CI](https://github.com/Phuthanh123456/AI-based-risk-analysis-and-warning-system-for-tourism-web-project/actions/workflows/ci.yml/badge.svg)](https://github.com/Phuthanh123456/AI-based-risk-analysis-and-warning-system-for-tourism-web-project/actions/workflows/ci.yml)
+[![CI](https://github.com/Phuthanh123456/AI-based-risk-analysis-and-warning-system-for-tourism/actions/workflows/ci.yml/badge.svg)](https://github.com/Phuthanh123456/AI-based-risk-analysis-and-warning-system-for-tourism/actions/workflows/ci.yml)
 
 **Demo:** [https://vietjourney.id.vn/](https://vietjourney.id.vn/) · **API:** [https://travel-risk-api.onrender.com](https://travel-risk-api.onrender.com) · **API docs:** [Swagger UI](https://travel-risk-api.onrender.com/docs) · **Health:** [https://travel-risk-api.onrender.com/health](https://travel-risk-api.onrender.com/health)
 
