@@ -1,8 +1,5 @@
 # Vietnam Travel Risk AI
 
-**Đồ án môn Phát triển ứng dụng Web — Trường Đại học Công nghệ Thông tin, ĐHQG-HCM (UIT)**
-
-Giảng viên: **Nguyễn Thanh Bình**. Thành viên: **Thái Nguyễn Thanh Phú**.
 
 [![CI](https://github.com/Phuthanh123456/AI-based-risk-analysis-and-warning-system-for-tourism/actions/workflows/ci.yml/badge.svg)](https://github.com/Phuthanh123456/AI-based-risk-analysis-and-warning-system-for-tourism/actions/workflows/ci.yml)
 
